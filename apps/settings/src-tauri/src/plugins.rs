@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use argentwin_shell::{
-    launcher,
     plugins::{self, Plugin},
     shell_link,
 };
