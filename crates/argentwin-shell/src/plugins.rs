@@ -181,6 +181,34 @@ fn latest(repository: &str) -> Result<(String, Asset), String> {
     Ok((text(&release, "tag_name"), asset))
 }
 
+/// `1.2.3` or `v1.2.3` as numbers that compare in order.
+fn version(text: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = text.trim().trim_start_matches('v').split('.');
+    let mut next = || parts.next()?.parse().ok();
+    let version = (next()?, next()?, next()?);
+    parts.next().is_none().then_some(version)
+}
+
+/// The version of the latest release, if it is newer than `current` and the
+/// updater can install it (it has a `latest.json`). `None` as well when
+/// GitHub does not answer: an outage must not lock everyone out.
+#[must_use]
+pub fn newer_release(repository: &str, current: &str) -> Option<String> {
+    let release = api(&format!("/repos/{repository}/releases/latest")).ok()?;
+    newer(&release, current)
+}
+
+fn newer(release: &serde_json::Value, current: &str) -> Option<String> {
+    let tag = text(release, "tag_name");
+    let installable = release
+        .get("assets")?
+        .as_array()?
+        .iter()
+        .any(|asset| text(asset, "name") == "latest.json");
+    (installable && version(&tag)? > version(current)?)
+        .then(|| tag.trim_start_matches('v').to_string())
+}
+
 /// Adds the GitHub repository in `typed` (not installed yet) and returns it.
 ///
 /// # Errors
@@ -392,6 +420,23 @@ fn sha256(bytes: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_newer_installable_release_retires_this_one() {
+        let release = |tag: &str, file: &str| serde_json::json!({ "tag_name": tag, "assets": [{ "name": file }] });
+        assert_eq!(
+            newer(&release("v0.3.0", "latest.json"), "0.2.22").as_deref(),
+            Some("0.3.0")
+        );
+        assert_eq!(
+            newer(&release("v0.10.0", "latest.json"), "0.9.1").as_deref(),
+            Some("0.10.0")
+        );
+        assert_eq!(newer(&release("v0.2.22", "latest.json"), "0.2.22"), None);
+        assert_eq!(newer(&release("v0.2.1", "latest.json"), "0.2.22"), None);
+        assert_eq!(newer(&release("v0.3.0", "notes.txt"), "0.2.22"), None);
+        assert_eq!(newer(&release("beta", "latest.json"), "0.2.22"), None);
+    }
 
     #[test]
     fn repositories_are_read_from_links_and_names() {

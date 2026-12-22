@@ -53,6 +53,7 @@ mod strings;
 mod tokens;
 mod tray_host;
 mod ui;
+mod update_gate;
 mod weather;
 
 use std::{
@@ -213,7 +214,7 @@ fn run(recovered: Option<u32>) -> Result<()> {
         shell_link::send("drawers toggle launcher");
         return Ok(());
     }
-    if !license::require() {
+    if !license::require() || !update_gate::require() {
         // A shell restarted by the watchdog may have left the taskbar hidden.
         workarea::restore_all();
         taskbar::give_back();
