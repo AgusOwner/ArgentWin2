@@ -662,7 +662,26 @@ fn spare_memory(window: &tauri::Window, used: bool) {
     });
 }
 
+/// Right click on the bar's logo: only the open dialog, no window.
+const CHOOSE_LOGO_ARG: &str = "--choose-logo";
+
+fn choose_logo() {
+    let Some(path) = pick_image(0, "Imágenes") else {
+        return;
+    };
+    let patch = serde_json::json!({ "bar": { "logo": path } });
+    match argentwin_config::patch(&argentwin_config::default_path(), patch) {
+        Ok(_) => {
+            shell_link::notify_config_changed();
+        }
+        Err(error) => eprintln!("argentwin-settings: could not save the logo: {error}"),
+    }
+}
+
 fn main() {
+    if env::args().any(|arg| arg == CHOOSE_LOGO_ARG) {
+        return choose_logo();
+    }
     let install = env::args().any(|arg| arg == INSTALL_ARG);
     let background = install || env::args().any(|arg| arg == UPDATE_ARG);
     // The Start menu entry opens this app: it also brings back a shell the user quit.

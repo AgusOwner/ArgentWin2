@@ -3071,6 +3071,21 @@ impl App {
             .iter()
             .find(|(rect, _)| rect.contains(lx, ly))
             .map(|(_, app)| app.clone());
+        // Right click on the logo: choose another image for it.
+        if screen
+            .bar_state
+            .logo
+            .is_some_and(|rect| rect.contains(lx, ly))
+        {
+            if let Some(settings) = settings_exe()
+                && let Err(error) = std::process::Command::new(settings)
+                    .arg("--choose-logo")
+                    .spawn()
+            {
+                argentwin_shell::log::line(&format!("could not choose a logo: {error}"));
+            }
+            return;
+        }
         let on_lyrics = screen
             .hit_at(lx, ly, |k| {
                 matches!(k, HitKind::Scroll(Action::LyricsOffset(_)))
