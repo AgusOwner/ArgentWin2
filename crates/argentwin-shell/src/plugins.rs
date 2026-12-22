@@ -1,7 +1,7 @@
-//! Plugins: other programs kept next to ArgentWin. One comes from a GitHub
-//! repository (its latest release's program is downloaded, checked against
-//! the digest GitHub publishes and kept in ArgentWin's folder) or is a
-//! program already on the computer. The launcher lists them as apps.
+//! Plugins: ArgentWin's companion programs, only the ones listed in [`OURS`].
+//! Each one's latest release is downloaded, checked against the digest
+//! published with it and kept in ArgentWin's folder. The launcher lists them
+//! as apps.
 //!
 //! A plugin is a program of its own: it runs in its own process, never
 //! inside the shell, and only when the user opens it.
@@ -47,6 +47,14 @@ struct Asset {
     sha256: Option<String>,
 }
 
+/// The only repositories a plugin can come from.
+const OURS: [&str; 1] = ["AgusOwner/ArgentFast"];
+
+fn is_ours(repository: &str) -> bool {
+    OURS.iter()
+        .any(|ours| ours.eq_ignore_ascii_case(repository))
+}
+
 /// One change to the list at a time.
 static LIST: Mutex<()> = Mutex::new(());
 
@@ -63,10 +71,13 @@ fn list_file() -> PathBuf {
 /// The plugins added so far.
 #[must_use]
 pub fn list() -> Vec<Plugin> {
-    fs::read(list_file())
+    let mut plugins: Vec<Plugin> = fs::read(list_file())
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // Anything added by hand or by an older version is left out.
+    plugins.retain(|plugin| plugin.github && is_ours(&plugin.id));
+    plugins
 }
 
 fn edit<R>(change: impl FnOnce(&mut Vec<Plugin>) -> R) -> Result<R, String> {
@@ -215,7 +226,9 @@ fn newer(release: &serde_json::Value, current: &str) -> Option<String> {
 /// A short key the window has words for (`bad_repository`, `not_found`,
 /// `no_release`, `no_program`), or what went wrong.
 pub fn add_repository(typed: &str) -> Result<Plugin, String> {
-    let repository = parse_repository(typed).ok_or("bad_repository")?;
+    let repository = parse_repository(typed)
+        .filter(|repository| is_ours(repository))
+        .ok_or("bad_repository")?;
     let about = api(&format!("/repos/{repository}")).map_err(|e| {
         if e.ends_with("404") {
             "not_found".into()
@@ -248,38 +261,6 @@ pub fn add_repository(typed: &str) -> Result<Plugin, String> {
                 plugin
             }
         }
-    })
-}
-
-/// Adds a program already on the computer.
-///
-/// # Errors
-/// `not_a_program`, or why the list could not be saved.
-pub fn add_program(path: &Path) -> Result<Plugin, String> {
-    let program = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("lnk"));
-    if !program || !path.is_file() {
-        return Err("not_a_program".into());
-    }
-    let id = path.display().to_string();
-    let plugin = Plugin {
-        name: path
-            .file_stem()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        path: id.clone(),
-        id,
-        ..Default::default()
-    };
-    edit(|plugins| {
-        if !plugins
-            .iter()
-            .any(|p| p.id.eq_ignore_ascii_case(&plugin.id))
-        {
-            plugins.push(plugin.clone());
-        }
-        plugin
     })
 }
 
@@ -367,24 +348,6 @@ pub fn refresh() -> Result<Vec<Plugin>, String> {
         }
         plugins.clone()
     })
-}
-
-/// Takes a plugin off the list, with the program ArgentWin downloaded. One
-/// that was already on the computer stays where it is.
-///
-/// # Errors
-/// `in_use` while it is open, or why the list could not be saved.
-pub fn remove(id: &str) -> Result<(), String> {
-    let plugin = find(id)?;
-    if plugin.github
-        && let Some(repository) = parse_repository(&plugin.id)
-    {
-        let home = home(&repository);
-        if home.exists() && fs::remove_dir_all(&home).is_err() {
-            return Err("in_use".into());
-        }
-    }
-    edit(|plugins| plugins.retain(|p| p.id != id))
 }
 
 /// Opens an installed plugin.
@@ -508,13 +471,14 @@ mod tests {
         println!("{installed:?}");
         assert!(Path::new(&installed.path).is_file());
         assert_eq!(list().len(), 1);
-        remove(&added.id)?;
-        assert!(!Path::new(&installed.path).exists() && list().is_empty());
-        assert_eq!(
-            add_repository("NobodyNot543/Nobody-Templates-Emails"),
-            Err("no_release".into())
-        );
         Ok(())
+    }
+
+    #[test]
+    fn only_our_repositories_are_plugins() {
+        assert!(is_ours("agusowner/argentfast"));
+        assert!(!is_ours("someone/else"));
+        assert_eq!(add_repository("someone/else"), Err("bad_repository".into()));
     }
 
     #[test]
