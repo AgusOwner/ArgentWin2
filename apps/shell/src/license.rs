@@ -151,6 +151,9 @@ fn describe(failure: Failure) -> String {
         "Subscription paused" => "Tu licencia está en pausa.".into(),
         "Blacklisted" => "Este equipo está bloqueado.".into(),
         "Application is disabled" => "ArgentWin está desactivado por ahora.".into(),
+        _ if message.starts_with("Update required") => {
+            "Esta versión ya no es válida. Pide la nueva en nuestro Discord.".into()
+        }
         _ => message,
     }
 }
