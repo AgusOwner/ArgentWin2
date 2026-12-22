@@ -1,0 +1,328 @@
+name: Release
+
+# Push a tag matching the workspace version (for example v0.1.0) to build the
+# installer and publish it as a release once the checks and the antivirus
+# analysis pass: the website download link and the in-app updater get it at
+# once. (Signing through SignPath, when configured, still waits for approval.)
+on:
+  push:
+    tags: ['v*']
+  # Manual runs build unsigned when SignPath is not configured; otherwise they
+  # use test-signing. Neither path publishes a release or updater output.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  installer:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/settings/pnpm-lock.yaml
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Select signing lane and validate release configuration
+        shell: pwsh
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_PRODUCTION_CERTIFICATE_THUMBPRINT: ${{ vars.SIGNPATH_PRODUCTION_CERTIFICATE_THUMBPRINT }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          $version = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).packages |
+            Where-Object name -eq 'argentwin' | Select-Object -ExpandProperty version
+          $lane = ./scripts/Get-ReleaseSigningMode.ps1 -EventName $env:GITHUB_EVENT_NAME `
+            -Version $version -RefName $env:GITHUB_REF_NAME `
+            -Organization $env:SIGNPATH_ORGANIZATION_ID -Project $env:SIGNPATH_PROJECT_SLUG `
+            -Policy $env:SIGNPATH_SIGNING_POLICY_SLUG `
+            -ProductionThumbprint $env:SIGNPATH_PRODUCTION_CERTIFICATE_THUMBPRINT `
+            -TokenPresent ([bool]$env:SIGNPATH_API_TOKEN)
+          "VERSION=$($lane.Version)" >> $env:GITHUB_ENV
+          "SIGNING_MODE=$($lane.Mode)" >> $env:GITHUB_ENV
+          "SIGNING_POLICY=$($lane.Policy)" >> $env:GITHUB_ENV
+          Write-Host "Signing lane: $($lane.Mode)"
+
+      - name: Install settings dependencies
+        working-directory: apps/settings
+        run: pnpm install --frozen-lockfile
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ (env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ (env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: ./scripts/build-installer.ps1
+
+      - name: Upload unsigned test installer
+        if: env.SIGNING_MODE == 'UnsignedTest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: argentwin-unsigned-test-${{ env.VERSION }}
+          path: target/release/bundle/nsis/ArgentWin_${{ env.VERSION }}_x64-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      # Windows code signing through SignPath Foundation (FIRMA-DE-CODIGO.md).
+      # Tag pushes without SignPath remain unsigned, as before. Manual runs
+      # are isolated test builds, signed only when SignPath is configured;
+      # configured tags require production. Two requests,
+      # approved by hand in SignPath: first the two programs, then the
+      # installer rebuilt around them. The installer must be signed before the
+      # updater signature (.sig) is made, or the updater rejects it.
+      - name: Collect the programs to sign
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force sign/binaries | Out-Null
+          Copy-Item target/release/argentwin-settings.exe sign/binaries/
+          Copy-Item apps/settings/src-tauri/binaries/argentwin-x86_64-pc-windows-msvc.exe sign/binaries/argentwin.exe
+
+      - name: Upload the programs to sign
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        id: unsigned-binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-binaries
+          path: sign/binaries
+
+      - name: Sign the programs
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNING_POLICY }}
+          artifact-configuration-slug: binaries
+          github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          # Leaves time to approve the request in SignPath.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: sign/binaries-signed
+
+      - name: Verify both signed programs
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          PRODUCTION_THUMBPRINT: ${{ vars.SIGNPATH_PRODUCTION_CERTIFICATE_THUMBPRINT }}
+        run: |
+          ./scripts/Assert-Authenticode.ps1 -Mode $env:SIGNING_MODE `
+            -ProductionThumbprint $env:PRODUCTION_THUMBPRINT -ReportDirectory sign/verification-binaries `
+            -Path sign/binaries-signed/argentwin.exe,sign/binaries-signed/argentwin-settings.exe
+
+      # Tauri marks the settings program while bundling; it is already marked
+      # from the first build, so bundling again keeps the signature intact
+      # (checked locally with a test certificate).
+      - name: Rebuild the installer around the signed programs
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          PRODUCTION_THUMBPRINT: ${{ vars.SIGNPATH_PRODUCTION_CERTIFICATE_THUMBPRINT }}
+        run: |
+          Copy-Item sign/binaries-signed/argentwin-settings.exe target/release/ -Force
+          Copy-Item sign/binaries-signed/argentwin.exe apps/settings/src-tauri/binaries/argentwin-x86_64-pc-windows-msvc.exe -Force
+          '{ "bundle": { "createUpdaterArtifacts": false } }' | Set-Content -Encoding ascii no-updater.json
+          Push-Location apps/settings
+          pnpm tauri bundle --bundles nsis --config src-tauri/tauri.bundle.conf.json --config ../../no-updater.json
+          if ($LASTEXITCODE) { throw 'tauri bundle failed' }
+          Pop-Location
+          ./scripts/Assert-Authenticode.ps1 -Mode $env:SIGNING_MODE `
+            -ProductionThumbprint $env:PRODUCTION_THUMBPRINT -ReportDirectory sign/verification-bundled `
+            -Path target/release/argentwin-settings.exe,apps/settings/src-tauri/binaries/argentwin-x86_64-pc-windows-msvc.exe
+          New-Item -ItemType Directory -Force sign/installer | Out-Null
+          Copy-Item "target/release/bundle/nsis/ArgentWin_${env:VERSION}_x64-setup.exe" sign/installer/ArgentWin-Setup.exe
+
+      - name: Upload the installer to sign
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        id: unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: sign/installer
+
+      - name: Sign the installer
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNING_POLICY }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: sign/installer-signed
+
+      - name: Verify and use the signed installer
+        if: env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          PRODUCTION_THUMBPRINT: ${{ vars.SIGNPATH_PRODUCTION_CERTIFICATE_THUMBPRINT }}
+        run: |
+          $setup = (Resolve-Path "target/release/bundle/nsis").Path + "/ArgentWin_${env:VERSION}_x64-setup.exe"
+          Copy-Item sign/installer-signed/ArgentWin-Setup.exe $setup -Force
+          ./scripts/Assert-Authenticode.ps1 -Mode $env:SIGNING_MODE `
+            -ProductionThumbprint $env:PRODUCTION_THUMBPRINT -ReportDirectory sign/verification-installer -Path $setup
+
+      - name: Sign the final production installer for the updater
+        if: env.SIGNING_MODE == 'Production'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $setup = (Resolve-Path "target/release/bundle/nsis").Path + "/ArgentWin_${env:VERSION}_x64-setup.exe"
+          Push-Location apps/settings
+          pnpm tauri signer sign --app-version $env:VERSION $setup
+          if ($LASTEXITCODE) { throw 'tauri signer sign failed' }
+          Pop-Location
+
+      - name: Keep signing artifacts and diagnostics
+        if: always() && (env.SIGNING_MODE == 'Test' || env.SIGNING_MODE == 'Production')
+        uses: actions/upload-artifact@v7
+        with:
+          name: signpath-${{ env.SIGNING_MODE }}-${{ env.VERSION }}
+          path: |
+            sign/binaries-signed/
+            sign/installer-signed/
+            sign/verification-*/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Explain the test result
+        if: always() && env.SIGNING_MODE == 'Test'
+        shell: pwsh
+        run: |
+          @'
+          SignPath test lane only. No release, latest.json or updater signature is produced.
+          Review the verification steps and the signpath-Test artifact, including signature-report.json.
+          If a signature remains invalid, send its status/message and the signing request IDs to SignPath support.
+          '@ >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Explain the unsigned test build
+        if: always() && env.SIGNING_MODE == 'UnsignedTest'
+        shell: pwsh
+        run: |
+          @'
+          SignPath is not configured. This manual run built an unsigned test installer.
+          Download the argentwin-unsigned-test artifact from this run.
+          No release, Authenticode signing, antivirus release analysis or updater signature was produced.
+          '@ >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Update Defender definitions for release analysis
+        if: env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned'
+        timeout-minutes: 5
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          try {
+            Update-MpSignature -ErrorAction Stop
+          } catch {
+            Write-Warning "Could not update Defender definitions; analyzing with the installed definitions: $($_.Exception.Message)"
+          }
+
+      - name: Analyze the final release files with Microsoft Defender
+        if: env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned'
+        # Waits up to 5 minutes for Defender to finish starting on the runner.
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          ./scripts/Assert-ReleaseAntivirus.ps1 -ReportDirectory antivirus-report -Path `
+            target/release/argentwin-settings.exe,apps/settings/src-tauri/binaries/argentwin-x86_64-pc-windows-msvc.exe,apps/settings/src-tauri/binaries/argentwin-splash.exe,"target/release/bundle/nsis/ArgentWin_${env:VERSION}_x64-setup.exe"
+
+      - name: Keep antivirus verification evidence
+        if: always() && (env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned')
+        uses: actions/upload-artifact@v7
+        with:
+          name: antivirus-${{ env.VERSION }}
+          path: antivirus-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      # latest.json is what the in-app updater reads; ArgentWin-Setup.exe is a
+      # stable name for the website's "latest" download link.
+      - name: Prepare release files
+        if: env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned'
+        shell: pwsh
+        run: |
+          $nsis = 'target/release/bundle/nsis'
+          $setup = "ArgentWin_${env:VERSION}_x64-setup.exe"
+          New-Item -ItemType Directory -Force upload | Out-Null
+          Copy-Item "$nsis/$setup" upload/
+          Copy-Item "$nsis/$setup" upload/ArgentWin-Setup.exe
+
+          # The updater's signature (.sig) comes from the Tauri key, not from
+          # Windows code signing, so unsigned releases have it too: publish
+          # latest.json whenever it was made, or installed copies never see
+          # the new version.
+          if (Test-Path "$nsis/$setup.sig") {
+            $signature = Get-Content "$nsis/$setup.sig" -Raw
+            $repo = "https://github.com/$env:GITHUB_REPOSITORY"
+            # Installed copies look for updates where tauri.conf.json says and
+            # trust only its public key: both must be this repository's, or
+            # they would never see this release (or would trust another).
+            $updater = (Get-Content apps/settings/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater
+            $endpoint = "$repo/releases/latest/download/latest.json"
+            if (@($updater.endpoints) -notcontains $endpoint) {
+              throw "The updater looks for updates at $($updater.endpoints -join ', '), not $endpoint."
+            }
+            $keyId = { param($b64, $line) ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) -split "`n")[$line] }
+            $publicKey = [Convert]::FromBase64String((& $keyId $updater.pubkey 1).Trim())[2..9]
+            $signedBy = [Convert]::FromBase64String((& $keyId $signature.Trim() 1).Trim())[2..9]
+            if (Compare-Object $publicKey $signedBy) {
+              throw 'The updater public key in tauri.conf.json is not the key this release is signed with.'
+            }
+            $manifest = [ordered]@{
+              version   = $env:VERSION
+              notes     = "$repo/releases/tag/$env:GITHUB_REF_NAME"
+              pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+              platforms = [ordered]@{
+                'windows-x86_64' = [ordered]@{
+                  signature = $signature.Trim()
+                  url       = "$repo/releases/download/$env:GITHUB_REF_NAME/$setup"
+                }
+              }
+            }
+            $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM upload/latest.json
+            Copy-Item "$nsis/$setup.sig" upload/
+          } else {
+            throw 'No updater signature (.sig) was produced: set the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD repository secrets.'
+          }
+
+          # The release text is this version's section of CHANGELOG.md (English
+          # and Spanish), between its heading and the next one.
+          $lines = Get-Content CHANGELOG.md
+          $start = [array]::IndexOf($lines, "## [$env:VERSION]")
+          if ($start -lt 0) { throw "CHANGELOG.md has no section for $env:VERSION" }
+          $rest = $lines[($start + 1)..($lines.Count - 1)]
+          $end = ($rest | Select-String -Pattern '^## \[' | Select-Object -First 1).LineNumber
+          $section = if ($end) { $rest[0..($end - 2)] } else { $rest }
+          $section | Set-Content -Encoding utf8NoBOM notes.md
+
+      - name: Publish release
+        if: env.SIGNING_MODE == 'Production' || env.SIGNING_MODE == 'Unsigned'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem upload).FullName `
+            --latest --notes-file notes.md --title "ArgentWin $env:GITHUB_REF_NAME"
