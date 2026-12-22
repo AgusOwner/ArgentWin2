@@ -41,7 +41,7 @@ const UNISON_TRIES: usize = 3;
 /// How long the other services may still take once one has the lyrics.
 const PATIENCE: Duration = Duration::from_millis(2500);
 /// lrclib asks clients to name themselves.
-const AGENT: PCWSTR = w!("ArgentWin (https://github.com/AgusOwner/ArgentWin)");
+const AGENT: PCWSTR = w!("ArgentWin");
 /// Lyric files are small; anything bigger is not one.
 // A search answers with every version of the song, each with its plain and
 // its synced lyrics: 600 KB for a popular song is common.

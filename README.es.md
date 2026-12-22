@@ -16,7 +16,7 @@
 ![ArgentWin en Windows: la barra a la izquierda y, en su propio escritorio, un reloj, la letra en vivo y un widget de música](assets/screenshots/argentwin-desktop.jpg)
 
 ArgentWin lleva el aspecto y el comportamiento de
-[Caelestia](https://github.com/caelestia-dots/shell), la shell de Quickshell
+Caelestia, la shell de Quickshell
 para Hyprland, a Windows 10 y 11. Está escrita en Rust sobre
 Direct3D, Direct2D y DirectComposition; comparte el diseño de Caelestia, no su
 código.
@@ -139,7 +139,7 @@ la GPU justo delante del fondo de pantalla. Actívalo en Configuración →
 
 ## Instalar
 
-**[Descargar ArgentWin-Setup.exe](https://github.com/AgusOwner/ArgentWin/releases/latest/download/ArgentWin-Setup.exe)**
+**ArgentWin-Setup.exe**
 (Windows 10 versión 1903 o posterior, o Windows 11; 64 bits). Se instala solo
 para tu usuario, sin permisos de administrador. SmartScreen puede no
 reconocerlo aún: elige **Más información → Ejecutar de todas formas**.
@@ -180,7 +180,7 @@ de red, todas opcionales:
   tarjeta de música del panel), el título, el artista, el álbum y la duración
   de la canción que suena se envían a [lrclib.net](https://lrclib.net), a
   [Unison](https://betterlyrics.org) y a la
-  [API de Better Lyrics](https://github.com/better-lyrics/api) para buscar su
+  API de Better Lyrics para buscar su
   letra sincronizada, palabra por palabra cuando alguno la tiene.
 - El panel del tiempo hace una petición de ubicación por IP a `ipapi.co` y
   pide a Open-Meteo las condiciones y el pronóstico. Solo ocurre mientras el
@@ -191,10 +191,10 @@ de red, todas opcionales:
 
 ArgentWin se construyó a partir de dos proyectos de código abierto:
 
-- **[Muelle](https://github.com/crafter-station/Muelle)** de Crafter Station
+- **Muelle** de Crafter Station
   y colaboradores (MIT): la base de código para Windows de la que partió
   ArgentWin.
-- **[Caelestia](https://github.com/caelestia-dots/shell)** de soramane y
+- **Caelestia** de soramane y
   colaboradores: el diseño que sigue ArgentWin.
 
 Fuentes: [Rubik](https://fonts.google.com/specimen/Rubik)

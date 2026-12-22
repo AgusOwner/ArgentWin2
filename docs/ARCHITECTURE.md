@@ -1,7 +1,7 @@
 # Architecture
 
 ArgentWin is a desktop shell for Windows modelled on
-[Caelestia](https://github.com/caelestia-dots/shell), the Quickshell shell for
+Caelestia, the Quickshell shell for
 Hyprland. It is an independent implementation in Rust: no Caelestia code is
 used (Caelestia is GPL-3.0; ArgentWin stays MIT). What it shares is the design:
 the layout, the motion, the Material 3 tokens and the behaviour of each module.

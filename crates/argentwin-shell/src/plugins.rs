@@ -457,7 +457,7 @@ mod tests {
     #[test]
     #[ignore = "needs the network; writes to LOCALAPPDATA"]
     fn installs_a_release_online() -> Result<(), String> {
-        let added = add_repository("https://github.com/NobodyNot543/WinRaptor")?;
+        let added = add_repository("AgusOwner/ArgentFast")?;
         assert!(added.path.is_empty());
         let installed = install(&added.id)?;
         println!("{installed:?}");

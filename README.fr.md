@@ -16,7 +16,7 @@
 ![ArgentWin sous Windows : la barre à gauche et, sur son propre bureau, une horloge, les paroles en direct et un widget de musique](assets/screenshots/argentwin-desktop.jpg)
 
 ArgentWin apporte l'allure et le comportement de
-[Caelestia](https://github.com/caelestia-dots/shell), le shell Quickshell pour
+Caelestia, le shell Quickshell pour
 Hyprland, à Windows 10 et 11. Il est écrit en Rust sur Direct3D,
 Direct2D et DirectComposition ; il partage le design de Caelestia, pas son code.
 
@@ -97,7 +97,7 @@ juste devant le fond d'écran (Paramètres → Panneaux → *Bureau*).
 
 ## Installer
 
-**[Télécharger ArgentWin-Setup.exe](https://github.com/AgusOwner/ArgentWin/releases/latest/download/ArgentWin-Setup.exe)**
+**ArgentWin-Setup.exe**
 (Windows 10 1903 ou ultérieur, ou Windows 11 ; 64 bits).
 
 ## Compiler
@@ -111,9 +111,9 @@ cd apps\settings; pnpm install; pnpm tauri dev
 
 ArgentWin a été construit à partir de deux projets open source :
 
-- **[Muelle](https://github.com/crafter-station/Muelle)** de Crafter Station
+- **Muelle** de Crafter Station
   et contributeurs (MIT) : la base de code Windows dont ArgentWin est parti.
-- **[Caelestia](https://github.com/caelestia-dots/shell)** de soramane et
+- **Caelestia** de soramane et
   contributeurs : le design que suit ArgentWin.
 
 ## Licence

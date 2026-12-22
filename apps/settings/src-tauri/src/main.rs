@@ -200,7 +200,7 @@ async fn set_autostart(enabled: bool) -> Result<(), String> {
 #[derive(Default)]
 struct PendingUpdate(Mutex<Option<Update>>);
 
-/// Asks GitHub Releases for a newer version; returns it, if any. Only runs
+/// Asks the update server for a newer version; returns it, if any. Only runs
 /// while Settings is open: the shell itself never touches the network.
 #[tauri::command]
 async fn check_update(
@@ -215,7 +215,6 @@ async fn check_update(
         .map_err(|error| error.to_string())?;
     let info = update.as_ref().map(|update| UpdateInfo {
         version: update.version.clone(),
-        notes: update.body.clone().filter(|notes| is_release_page(notes)),
     });
     *pending.0.lock().map_err(|error| error.to_string())? = update;
     Ok(info)
@@ -225,8 +224,6 @@ async fn check_update(
 #[derive(Serialize)]
 struct UpdateInfo {
     version: String,
-    /// The release page, when the manifest points at one.
-    notes: Option<String>,
 }
 
 /// Download progress, sent to the window as `update-progress`.
@@ -234,22 +231,6 @@ struct UpdateInfo {
 struct Progress {
     downloaded: u64,
     total: Option<u64>,
-}
-
-const RELEASES: &str = "https://github.com/AgusOwner/ArgentWin/releases/";
-
-/// The update manifest is not signed (only the installer is), so the only
-/// link it may open is a release page of this repository.
-fn is_release_page(url: &str) -> bool {
-    url.starts_with(RELEASES) && !url.contains(char::is_whitespace)
-}
-
-#[tauri::command]
-fn open_release_notes(url: String) -> Result<(), String> {
-    if !is_release_page(&url) {
-        return Err("enlace no permitido".into());
-    }
-    launcher::open(&url).map_err(|error| error.to_string())
 }
 
 /// Puts the desktop in edit mode, where widgets are added and arranged.
@@ -731,7 +712,6 @@ fn main() {
             scheme_preview,
             check_update,
             install_update,
-            open_release_notes,
             open_discord,
             edit_desktop,
             claude_status_command,
@@ -757,7 +737,6 @@ fn main() {
             plugins::install_plugin,
             plugins::remove_plugin,
             plugins::open_plugin,
-            plugins::open_plugin_page
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {
