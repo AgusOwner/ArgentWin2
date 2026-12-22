@@ -213,8 +213,6 @@ export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", 
 
 export interface UpdateInfo {
   version: string;
-  /** Release page with the notes, if the manifest has one. */
-  notes: string | null;
 }
 
 /** Resolves to the newer version available, or null when up to date. */

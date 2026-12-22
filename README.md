@@ -15,7 +15,7 @@
 
 ![ArgentWin on Windows: the bar on the left, and on its own desktop a clock, live lyrics and a music widget](assets/screenshots/argentwin-desktop.jpg)
 
-ArgentWin brings the look and feel of [Caelestia](https://github.com/caelestia-dots/shell),
+ArgentWin brings the look and feel of Caelestia,
 the Quickshell shell for Hyprland, to Windows 10 and 11. It is written in Rust on
 Direct3D, Direct2D and DirectComposition; it shares
 Caelestia's design, not its code.
@@ -133,7 +133,7 @@ front of the wallpaper. Turn it on in Settings → *Desktop*.
 
 ## Install
 
-**[Download ArgentWin-Setup.exe](https://github.com/AgusOwner/ArgentWin/releases/latest/download/ArgentWin-Setup.exe)**
+**ArgentWin-Setup.exe**
 (Windows 10 version 1903 or later, or Windows 11; 64-bit). It installs for
 your user only, without administrator rights. SmartScreen may not recognise
 it yet: choose **More info → Run anyway**.
@@ -197,7 +197,7 @@ network request paths:
   dashboard's media card), the playing song's title, artist, album and
   length are sent to [lrclib.net](https://lrclib.net) and to Better Lyrics'
   [Unison](https://betterlyrics.org) and
-  [Better Lyrics API](https://github.com/better-lyrics/api) to find its
+  Better Lyrics API to find its
   synced lyrics, word by word when one of them has them.
 - The weather panel makes an IP-based location request to `ipapi.co` and
   asks Open-Meteo for the current conditions and forecast. It runs while the
@@ -208,9 +208,9 @@ network request paths:
 
 ArgentWin was built from two open-source projects:
 
-- **[Muelle](https://github.com/crafter-station/Muelle)** by Crafter Station
+- **Muelle** by Crafter Station
   and contributors (MIT): the Windows code base ArgentWin started from.
-- **[Caelestia](https://github.com/caelestia-dots/shell)** by soramane and
+- **Caelestia** by soramane and
   contributors: the design ArgentWin follows.
 
 Fonts: [Rubik](https://fonts.google.com/specimen/Rubik)
@@ -220,7 +220,7 @@ Faith Collapsing by nihilschiz (free, not for sale; its terms are in
 Colour science: [material-colors](https://crates.io/crates/material-colors)
 (MIT/Apache 2.0).
 
-Depth clock: [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0),
+Depth clock: U²-Net (Apache 2.0),
 run on the computer itself.
 
 ## License

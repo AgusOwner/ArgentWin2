@@ -79,13 +79,3 @@ pub async fn remove_plugin(id: String) -> Result<(), String> {
 pub async fn open_plugin(id: String) -> Result<(), String> {
     work(move || plugins::open(&id)).await
 }
-
-/// Only a repository's own page: never an address from the window.
-#[tauri::command]
-pub async fn open_plugin_page(repository: String) -> Result<(), String> {
-    work(move || {
-        let repository = plugins::parse_repository(&repository).ok_or("bad_repository")?;
-        launcher::open(&format!("https://github.com/{repository}")).map_err(|e| e.to_string())
-    })
-    .await
-}

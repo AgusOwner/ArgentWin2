@@ -778,7 +778,8 @@ Section Install
     Call CreateOrUpdateStartMenuShortcut
   !insertmacro MUI_STARTMENU_WRITE_END
 
-  ; ArgentWin: no desktop shortcut; the app lives in the Start menu and the dock.
+  ; A desktop shortcut too (skipped on updates and with /NS).
+  Call CreateOrUpdateDesktopShortcut
 
   !ifmacrodef NSIS_HOOK_POSTINSTALL
     !insertmacro NSIS_HOOK_POSTINSTALL
