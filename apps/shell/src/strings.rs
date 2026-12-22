@@ -2390,6 +2390,24 @@ const WORDS: &[(&str, [&str; 4])] = &[
         ],
     ),
     (
+        "logo_change",
+        [
+            "Change image…",
+            "Cambiar imagen…",
+            "Changer l'image…",
+            "Alterar imagem…",
+        ],
+    ),
+    (
+        "logo_default",
+        [
+            "Use the original",
+            "Usar el original",
+            "Utiliser l'original",
+            "Usar o original",
+        ],
+    ),
+    (
         "lyrics_again",
         [
             "Look it up again",

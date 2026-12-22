@@ -247,13 +247,6 @@
     "粉色云朵",
     "天空之岛"
   ],
-  "barLogo": "标志",
-  "barLogoHint": "显示在栏的顶部；最好使用无背景的 PNG。",
-  "logoChoose": "选择图片…",
-  "logoReset": "使用 ArgentWin 的",
-  "logoImages": "图片",
-  "logoCustom": "你的图片",
-  "logoDefault": "ArgentWin 标志",
   "workspacesApps": "每个工作区的应用",
   "workspacesPerMonitor": "每个显示器只显示自己的应用",
   "wallpaperFromPc": "从我的电脑",

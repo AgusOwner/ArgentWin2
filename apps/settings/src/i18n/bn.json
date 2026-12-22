@@ -247,13 +247,6 @@
     "গোলাপি মেঘ",
     "আকাশ দ্বীপ"
   ],
-  "barLogo": "লোগো",
-  "barLogoHint": "বারের উপরে দেখায়; পটভূমিহীন PNG সবচেয়ে ভালো।",
-  "logoChoose": "ছবি বেছে নিন…",
-  "logoReset": "ArgentWin-এরটি ব্যবহার করুন",
-  "logoImages": "ছবি",
-  "logoCustom": "আপনার ছবি",
-  "logoDefault": "ArgentWin লোগো",
   "workspacesApps": "প্রতি ওয়ার্কস্পেসে অ্যাপ",
   "workspacesPerMonitor": "প্রতিটি মনিটর নিজের অ্যাপ দেখায়",
   "wallpaperFromPc": "আমার PC থেকে",

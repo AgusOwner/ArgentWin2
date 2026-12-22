@@ -3071,6 +3071,14 @@ impl App {
             .iter()
             .find(|(rect, _)| rect.contains(lx, ly))
             .map(|(_, app)| app.clone());
+        // Right click on the logo: its own menu, the only place to change it.
+        if screen
+            .bar_state
+            .logo
+            .is_some_and(|rect| rect.contains(lx, ly))
+        {
+            return self.logo_menu(i, x, y);
+        }
         let on_lyrics = screen
             .hit_at(lx, ly, |k| {
                 matches!(k, HitKind::Scroll(Action::LyricsOffset(_)))
@@ -3492,6 +3500,35 @@ impl App {
     }
 
     /// The right-click menu of the lyrics island.
+    /// Change the bar's logo or go back to ArgentWin's. The Settings program
+    /// does the work, so the file dialog never blocks the bar.
+    fn logo_menu(&self, i: usize, x: i32, y: i32) {
+        use crate::menu::Entry;
+        let word = crate::strings::word;
+        let mut entries = vec![Entry::Item(1, word("logo_change").into())];
+        if !self.config.bar.logo.is_empty() {
+            entries.push(Entry::Item(2, word("logo_default").into()));
+        }
+        let screen = &self.screens[i];
+        let chosen = crate::menu::show_entries(
+            self.menu_ctx(),
+            screen.hwnd,
+            screen.rect.left + x,
+            screen.rect.top + y,
+            &entries,
+        );
+        let argument = match chosen {
+            Some(1) => "--choose-logo",
+            Some(2) => "--reset-logo",
+            _ => return,
+        };
+        if let Some(settings) = settings_exe()
+            && let Err(error) = std::process::Command::new(settings).arg(argument).spawn()
+        {
+            argentwin_shell::log::line(&format!("could not change the logo: {error}"));
+        }
+    }
+
     fn lyrics_menu(&mut self, i: usize, x: i32, y: i32) {
         let Some(song) = self.state.media.as_ref().and_then(song_of) else {
             return;

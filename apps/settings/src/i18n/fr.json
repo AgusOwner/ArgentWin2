@@ -247,13 +247,6 @@
     "Nuages roses",
     "Île céleste"
   ],
-  "barLogo": "Logo",
-  "barLogoHint": "Affiché en haut de la barre ; un PNG sans fond rend mieux.",
-  "logoChoose": "Choisir une image…",
-  "logoReset": "Utiliser celui de ArgentWin",
-  "logoImages": "Images",
-  "logoCustom": "Votre image",
-  "logoDefault": "Logo de ArgentWin",
   "workspacesApps": "Applis par bureau",
   "workspacesPerMonitor": "Chaque écran montre ses applis",
   "wallpaperFromPc": "Depuis mon PC",
