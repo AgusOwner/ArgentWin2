@@ -3,8 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  checkUpdate, claudeStatusCommand, defaultConfig, forgetWallpaperPreview, getAutostart, installUpdate, loadConfig, loadWallpaperPreview, listFonts, logoPreview, merge,
-  editDesktop, openDiscord, pickLogo, saveConfig, schemePreview, setAutostart,
+  checkUpdate, claudeStatusCommand, defaultConfig, forgetWallpaperPreview, getAutostart, installUpdate, loadConfig, loadWallpaperPreview, listFonts, merge,
+  editDesktop, openDiscord, saveConfig, schemePreview, setAutostart,
   BAR_ICON_STEPS, DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch, type UpdateInfo,
 } from "./config";
 import { Card, ListEditor, Row, Segmented, Select, Slider, Stepper, SubRow, Toggle, VisualChoices } from "./controls";
@@ -192,7 +192,6 @@ export function App() {
   const [installFailed, setInstallFailed] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [version, setVersion] = useState("");
-  const [customLogo, setCustomLogo] = useState<string | null>(null);
   const [claudeCommand, setClaudeCommand] = useState("");
   const pending = useRef<Patch<Config>>({});
   const timer = useRef<number | undefined>(undefined);
@@ -236,14 +235,6 @@ export function App() {
     if (palette) getCurrentWindow().setTheme(lightScheme ? "light" : "dark").catch(() => {});
   }, [palette, lightScheme]);
 
-  // A preview of the logo the bar shows, when it is the user's own image.
-  const logoPath = config?.bar.logo ?? "";
-  useEffect(() => {
-    let alive = true;
-    if (!logoPath) { setCustomLogo(null); return; }
-    logoPreview(logoPath).then((uri) => { if (alive) setCustomLogo(uri); }).catch(() => { if (alive) setCustomLogo(null); });
-    return () => { alive = false; };
-  }, [logoPath]);
 
   // The window wears the colours the shell will use.
   const theme = config?.theme;
@@ -395,7 +386,6 @@ export function App() {
     { section: "bar", label: t.barSize, target: "bar-position", keywords: "bar size tamano barra" },
     { section: "bar", label: t.barCentered, target: "bar-position", keywords: "bar centered centrada" },
     { section: "bar", label: t.barIconSize, hint: t.barIconSizeHint, target: "bar-position", keywords: "bar icon size tamaño iconos barra pequeño mediano grande small large" },
-    { section: "bar", label: t.barLogo, target: "bar-logo", keywords: "logo icon imagen" },
     { section: "bar", label: t.barEntries, target: "bar-elements", keywords: "bar items elementos iconos" },
     { section: "bar", label: t.workspaces, target: "bar-workspaces", keywords: "workspaces escritorios spaces" },
     { section: "bar", label: t.clock, target: "bar-clock", keywords: "clock reloj hora time" },
@@ -911,25 +901,6 @@ export function App() {
           <Toggle label={t.clock12} checked={config.services.useTwelveHourClock}
             onChange={(useTwelveHourClock) => change({ services: { useTwelveHourClock } })} />
         </Row>
-      </Card>
-      <Card id="bar-logo" title={t.barLogo}>
-        <div className="logo-picker">
-          <img className={config.bar.logo && customLogo ? "logo-preview" : "logo-preview brand-logo"}
-            src={config.bar.logo ? customLogo ?? argentwinLogo : argentwinLogo} alt="" />
-          <div className="logo-text">
-            <span className="row-label">{config.bar.logo ? t.logoCustom : t.logoDefault}</span>
-            <span className={config.bar.logo ? "row-hint logo-path" : "row-hint"} title={config.bar.logo || undefined}>{config.bar.logo || t.barLogoHint}</span>
-          </div>
-          <div className="logo-actions">
-            {config.bar.logo ? (
-              <button type="button" className="text-link" onClick={() => change({ bar: { logo: "" } })}>{t.logoReset}</button>
-            ) : null}
-            <button type="button" className="tonal-button"
-              onClick={() => { pickLogo(t.logoImages).then((path) => { if (path) change({ bar: { logo: path } }); }).catch(() => {}); }}>
-              {t.logoChoose}
-            </button>
-          </div>
-        </div>
       </Card>
       <Card id="bar-scroll" title={t.scroll}>
         <Row label={t.scrollWorkspaces}>

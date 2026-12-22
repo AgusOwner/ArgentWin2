@@ -303,15 +303,6 @@ async fn wallpaper_preview() -> Option<String> {
 
 /// Asks for an image with Windows' own open dialog; the chosen file's path,
 /// or `None` when cancelled. `filter` names the image types in the dialog.
-#[tauri::command]
-async fn pick_logo(window: tauri::WebviewWindow, filter: String) -> Option<String> {
-    let owner = window.hwnd().ok()?.0 as isize;
-    tauri::async_runtime::spawn_blocking(move || pick_image(owner, &filter))
-        .await
-        .ok()
-        .flatten()
-}
-
 /// A wallpaper picked from disk: the shell plays the ones that move, Windows
 /// shows the others.
 #[derive(Serialize)]
@@ -452,35 +443,6 @@ fn pick_path(owner: isize, filter: Option<(&str, &str)>) -> Option<String> {
         }
         picked
     }
-}
-
-/// The image at `path` as a data URI for the logo preview; `None` when it
-/// cannot be read or is not a small image.
-#[tauri::command]
-async fn logo_preview(path: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use base64::Engine;
-        let path = std::path::Path::new(&path);
-        let mime = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "bmp" => "image/bmp",
-            "gif" => "image/gif",
-            "ico" => "image/x-icon",
-            _ => return None,
-        };
-        if std::fs::metadata(path).ok()?.len() > 8 * 1024 * 1024 {
-            return None;
-        }
-        let bytes = std::fs::read(path).ok()?;
-        Some(format!(
-            "data:{mime};base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        ))
-    })
-    .await
-    .ok()
-    .flatten()
 }
 
 /// Downloads the signed installer and runs it; the installer stops the shell,
@@ -665,10 +627,10 @@ fn spare_memory(window: &tauri::Window, used: bool) {
 /// Right click on the bar's logo: only the open dialog, no window.
 const CHOOSE_LOGO_ARG: &str = "--choose-logo";
 
-fn choose_logo() {
-    let Some(path) = pick_image(0, "Imágenes") else {
-        return;
-    };
+const RESET_LOGO_ARG: &str = "--reset-logo";
+
+/// An empty path is ArgentWin's own logo.
+fn set_logo(path: &str) {
     let patch = serde_json::json!({ "bar": { "logo": path } });
     match argentwin_config::patch(&argentwin_config::default_path(), patch) {
         Ok(_) => {
@@ -678,9 +640,18 @@ fn choose_logo() {
     }
 }
 
+fn choose_logo() {
+    if let Some(path) = pick_image(0, "Imágenes") {
+        set_logo(&path);
+    }
+}
+
 fn main() {
     if env::args().any(|arg| arg == CHOOSE_LOGO_ARG) {
         return choose_logo();
+    }
+    if env::args().any(|arg| arg == RESET_LOGO_ARG) {
+        return set_logo("");
     }
     let install = env::args().any(|arg| arg == INSTALL_ARG);
     let background = install || env::args().any(|arg| arg == UPDATE_ARG);
@@ -735,12 +706,10 @@ fn main() {
             edit_desktop,
             claude_status_command,
             wallpaper_preview,
-            pick_logo,
             pick_wallpaper,
             pick_animation,
             pick_folder,
             wallpaper_folder,
-            logo_preview,
             wallpapers::wallpaper_selection,
             wallpapers::apply_wallpaper,
             wallpapers::apply_wallpaper_file,

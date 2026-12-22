@@ -247,13 +247,6 @@
     "Pink clouds",
     "Sky island"
   ],
-  "barLogo": "Logo",
-  "barLogoHint": "Shown at the top of the bar; a PNG without background works best.",
-  "logoChoose": "Choose image…",
-  "logoReset": "Use ArgentWin's",
-  "logoImages": "Images",
-  "logoCustom": "Your image",
-  "logoDefault": "ArgentWin's logo",
   "workspacesApps": "Apps per workspace",
   "workspacesPerMonitor": "Each monitor shows its own apps",
   "wallpaperFromPc": "From my PC",

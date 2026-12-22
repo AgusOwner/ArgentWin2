@@ -247,13 +247,6 @@
     "غيوم وردية",
     "جزيرة السماء"
   ],
-  "barLogo": "الشعار",
-  "barLogoHint": "يظهر أعلى الشريط؛ يُفضَّل PNG بلا خلفية.",
-  "logoChoose": "اختيار صورة…",
-  "logoReset": "استخدام شعار ArgentWin",
-  "logoImages": "الصور",
-  "logoCustom": "صورتك",
-  "logoDefault": "شعار ArgentWin",
   "workspacesApps": "التطبيقات لكل مساحة عمل",
   "workspacesPerMonitor": "كل شاشة تعرض تطبيقاتها",
   "wallpaperFromPc": "من جهازي",

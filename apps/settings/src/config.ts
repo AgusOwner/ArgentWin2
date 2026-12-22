@@ -179,8 +179,6 @@ export const defaultConfig = () => invoke<Config>("default_config");
 export const saveConfig = (patch: Patch<Config>) => invoke<Config>("set_config", { patch });
 /** `live`: the animated wallpaper, whose colours count while it plays. */
 export const schemePreview = (theme: Config["theme"], live: string) => invoke<Palette>("scheme_preview", { theme, live });
-/** Windows' open dialog for an image; the path, or null when cancelled. */
-export const pickLogo = (filter: string) => invoke<string | null>("pick_logo", { filter });
 /** A picture, GIF or video for the wallpaper, and whether it moves (the shell
  * plays those; Windows shows the others). */
 export const pickWallpaper = (filter: string) => invoke<{ path: string; moves: boolean } | null>("pick_wallpaper", { filter });
@@ -206,8 +204,6 @@ export const clearWallpaper = async () => {
 };
 /** The font families installed on the computer. */
 export const listFonts = () => invoke<string[]>("list_fonts");
-/** A data URI preview of the image at `path`, or null if it cannot be shown. */
-export const logoPreview = (path: string) => invoke<string | null>("logo_preview", { path });
 export const getAutostart = () => invoke<boolean>("get_autostart");
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 

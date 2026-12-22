@@ -247,13 +247,6 @@
     "Nubes rosas",
     "Isla del cielo"
   ],
-  "barLogo": "Logo",
-  "barLogoHint": "Se ve arriba en la barra; mejor un PNG sin fondo.",
-  "logoChoose": "Elegir imagen…",
-  "logoReset": "Usar el de ArgentWin",
-  "logoImages": "Imágenes",
-  "logoCustom": "Tu imagen",
-  "logoDefault": "Logo de ArgentWin",
   "workspacesApps": "Apps por escritorio",
   "workspacesPerMonitor": "Cada monitor muestra sus apps",
   "wallpaperFromPc": "Desde mi PC",
