@@ -1,5 +1,5 @@
 //! The license gate: ArgentWin starts only with a license the Fast server
-//! accepts. The key is remembered in `%LOCALAPPDATA%\ArgentWin\license.key`.
+//! accepts. The key is remembered in the registry, encrypted for this user.
 
 use std::{
     cell::Cell,
@@ -14,12 +14,18 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use windows::{
     Win32::{
-        Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
+        Foundation::{HINSTANCE, HLOCAL, HWND, LPARAM, LRESULT, LocalFree, WPARAM},
         Graphics::Gdi::{COLOR_BTNFACE, CreateFontIndirectW, DeleteObject, HBRUSH, UpdateWindow},
         Networking::WinHttp::*,
+        Security::Cryptography::{
+            CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
+        },
         System::{
             LibraryLoader::GetModuleHandleW,
-            Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY, RegGetValueW},
+            Registry::{
+                HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_BINARY, RRF_RT_REG_BINARY,
+                RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY, RegGetValueW, RegSetKeyValueW,
+            },
         },
         UI::{
             HiDpi::{GetDpiForSystem, SystemParametersInfoForDpi},
@@ -46,10 +52,7 @@ enum Failure {
 /// Whether the shell may start. Shows the license window when it needs to;
 /// `false` means the user closed it.
 pub fn require() -> bool {
-    let saved = key_path()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .map(|key| key.trim().to_string())
-        .filter(|key| !key.is_empty());
+    let saved = saved_key();
     let mut status = String::from("Escribe tu licencia para usar ArgentWin.");
     if let Some(key) = &saved {
         let mut result = check(key);
@@ -76,14 +79,101 @@ fn key_path() -> Option<PathBuf> {
     Some(folder.join("ArgentWin").join("license.key"))
 }
 
+const STORE_KEY: PCWSTR = w!(r"Software\Argent\ArgentWin");
+const STORE_VALUE: PCWSTR = w!("Activation");
+
+/// The remembered key. One left in the old plain file is moved and deleted.
+fn saved_key() -> Option<String> {
+    if let Some(key) = stored_bytes().and_then(|sealed| dpapi(&sealed, false)) {
+        return String::from_utf8(key).ok().filter(|key| !key.is_empty());
+    }
+    let old = fs::read_to_string(key_path()?).ok()?.trim().to_string();
+    if old.is_empty() {
+        return None;
+    }
+    remember(&old);
+    Some(old)
+}
+
+fn stored_bytes() -> Option<Vec<u8>> {
+    let mut data = [0u8; 2048];
+    let mut size = data.len() as u32;
+    // SAFETY: The buffer and its size in bytes are valid for the call.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            STORE_KEY,
+            STORE_VALUE,
+            RRF_RT_REG_BINARY,
+            None,
+            Some(data.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    status.is_ok().then(|| data[..size as usize].to_vec())
+}
+
+/// Encrypts (`seal`) or decrypts with Windows' data protection, which ties
+/// the result to this user on this computer.
+fn dpapi(input: &[u8], seal: bool) -> Option<Vec<u8>> {
+    let source = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(input.len()).ok()?,
+        pbData: input.as_ptr().cast_mut(),
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: `source` outlives the call, which only reads it; `output` is
+    // allocated by Windows and freed below, once copied.
+    unsafe {
+        if seal {
+            CryptProtectData(
+                &source,
+                PCWSTR::null(),
+                None,
+                None,
+                None,
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        } else {
+            CryptUnprotectData(
+                &source,
+                None,
+                None,
+                None,
+                None,
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        }
+        .ok()?;
+        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        LocalFree(Some(HLOCAL(output.pbData.cast())));
+        Some(bytes)
+    }
+}
+
 fn remember(key: &str) {
-    let Some(path) = key_path() else { return };
-    let written = path
-        .parent()
-        .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| fs::write(&path, key));
-    if let Err(error) = written {
-        argentwin_shell::log::line(&format!("license not saved: {error}"));
+    let Some(sealed) = dpapi(key.as_bytes(), true) else {
+        argentwin_shell::log::line("license not saved: encryption failed");
+        return;
+    };
+    // SAFETY: The buffer and its length are valid for the call.
+    let status = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            STORE_KEY,
+            STORE_VALUE,
+            REG_BINARY.0,
+            Some(sealed.as_ptr().cast()),
+            sealed.len() as u32,
+        )
+    };
+    if status.is_err() {
+        argentwin_shell::log::line("license not saved: registry");
+        return;
+    }
+    if let Some(path) = key_path() {
+        let _ = fs::remove_file(path);
     }
 }
 
