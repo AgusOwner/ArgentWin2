@@ -646,6 +646,34 @@ fn choose_logo() {
     }
 }
 
+/// Waits for the shell to get past its license window, starting it if it is
+/// not there. `false`: it closed without starting, and no window must open.
+fn wait_for_shell() -> bool {
+    let mut child = None;
+    if !shell_link::is_starting() {
+        match shell_exe().and_then(|shell| Command::new(shell).spawn()) {
+            Ok(shell) => child = Some(shell),
+            Err(error) => {
+                eprintln!("argentwin-settings: could not start the shell: {error}");
+                // A development run may have no shell beside it.
+                return cfg!(debug_assertions);
+            }
+        }
+    }
+    loop {
+        if shell_link::is_running() {
+            return true;
+        }
+        let exited = child
+            .as_mut()
+            .is_none_or(|shell| !matches!(shell.try_wait(), Ok(None)));
+        if exited && !shell_link::is_starting() {
+            return cfg!(debug_assertions);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 fn main() {
     if env::args().any(|arg| arg == CHOOSE_LOGO_ARG) {
         return choose_logo();
@@ -655,12 +683,10 @@ fn main() {
     }
     let install = env::args().any(|arg| arg == INSTALL_ARG);
     let background = install || env::args().any(|arg| arg == UPDATE_ARG);
-    // The Start menu entry opens this app: it also brings back a shell the user quit.
-    if !background
-        && !shell_link::is_running()
-        && let Err(error) = shell_exe().and_then(|shell| Command::new(shell).spawn())
-    {
-        eprintln!("argentwin-settings: could not start the shell: {error}");
+    // The Start menu entry opens this app: it brings back a shell the user
+    // quit, and the window waits until the license is accepted.
+    if !background && !shell_link::is_running() && !wait_for_shell() {
+        return;
     }
     let result = tauri::Builder::default()
         // First, so a second launch exits before doing anything else.
@@ -721,9 +747,7 @@ fn main() {
             plugins::list_plugins,
             plugins::refresh_plugins,
             plugins::add_plugin_repository,
-            plugins::add_plugin_program,
             plugins::install_plugin,
-            plugins::remove_plugin,
             plugins::open_plugin,
         ])
         .run(tauri::generate_context!());

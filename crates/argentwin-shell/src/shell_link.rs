@@ -17,8 +17,8 @@ use windows::{
                 TH32CS_SNAPPROCESS,
             },
             Threading::{
-                OpenProcess, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
-                QueryFullProcessImageNameW,
+                OpenMutexW, OpenProcess, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
+                QueryFullProcessImageNameW, SYNCHRONIZATION_SYNCHRONIZE,
             },
         },
         UI::WindowsAndMessaging::{
@@ -46,6 +46,23 @@ pub fn window() -> Option<HWND> {
 #[must_use]
 pub fn is_running() -> bool {
     window().is_some()
+}
+
+/// Whether a shell process exists, even one still asking for the license.
+#[must_use]
+pub fn is_starting() -> bool {
+    // SAFETY: Opens the shell's single-instance mutex and closes it at once.
+    unsafe {
+        OpenMutexW(
+            SYNCHRONIZATION_SYNCHRONIZE,
+            false,
+            w!("Local\\ArgentWin.Shell"),
+        )
+        .map(|mutex| {
+            let _ = CloseHandle(mutex);
+        })
+        .is_ok()
+    }
 }
 
 /// Whether a process with this exact executable path is running.

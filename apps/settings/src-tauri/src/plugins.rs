@@ -1,7 +1,5 @@
-//! The Plugins page: programs from GitHub or the computer that the launcher
+//! The Plugins page: the companion programs that the launcher
 //! opens too (see `argentwin_shell::plugins`).
-
-use std::path::Path;
 
 use argentwin_shell::{
     plugins::{self, Plugin},
@@ -36,40 +34,12 @@ pub async fn add_plugin_repository(repository: String) -> Result<Plugin, String>
     work(move || plugins::add_repository(&repository)).await
 }
 
-/// Windows' open dialog for a program; `None` when cancelled.
-#[tauri::command]
-pub async fn add_plugin_program(
-    window: tauri::WebviewWindow,
-    filter: String,
-) -> Result<Option<Plugin>, String> {
-    let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-    work(move || {
-        let Some(path) = crate::pick_file(owner, &filter, "*.exe;*.lnk") else {
-            return Ok(None);
-        };
-        let plugin = plugins::add_program(Path::new(&path))?;
-        tell_shell();
-        Ok(Some(plugin))
-    })
-    .await
-}
-
 #[tauri::command]
 pub async fn install_plugin(id: String) -> Result<Plugin, String> {
     work(move || {
         let plugin = plugins::install(&id)?;
         tell_shell();
         Ok(plugin)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn remove_plugin(id: String) -> Result<(), String> {
-    work(move || {
-        plugins::remove(&id)?;
-        tell_shell();
-        Ok(())
     })
     .await
 }

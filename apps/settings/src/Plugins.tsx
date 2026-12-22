@@ -12,12 +12,11 @@ export interface Plugin {
 /** The companion optimizer, downloaded from inside the app. */
 const ARGENTFAST = "AgusOwner/ArgentFast";
 
-/** ArgentFast and programs from the computer, opened from here or the launcher. */
+/** The companion programs, opened from here or the launcher. */
 export function Plugins({ t }: { t: Texts }) {
   const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
 
   const reload = () => invoke<Plugin[] | null>("list_plugins").then((list) => setPlugins(list ?? []));
   useEffect(() => {
@@ -66,52 +65,8 @@ export function Plugins({ t }: { t: Texts }) {
             {busy === "fast" ? t.pluginsWorking : fastNewer ? `${t.pluginsUpdate} ${fast?.latest}` : t.pluginsInstall}
           </button> : null}
         </div>
-      </div>
-    </Card>
-    <Card id="plugins-add" title={t.pluginsAdd}>
-      <div className="plugins-add">
-        <p className="google-fonts-hint">{t.pluginsHint}</p>
-        <button type="button" className="tonal-button" disabled={busy !== null}
-          onClick={() => { void run("program", () => invoke("add_plugin_program", { filter: t.pluginsProgram })); }}>
-          {t.pluginsProgram}
-        </button>
         {error ? <p className="google-fonts-error" role="alert">{error}</p> : null}
       </div>
     </Card>
-    <Card id="plugins-list" title={t.pluginsMine}>
-      <div className="plugins-list">
-        {plugins.every(isFast) ? <p className="google-fonts-hint">{t.pluginsEmpty}</p> : null}
-        {plugins.filter((p) => !isFast(p)).map((p) => {
-          const installed = p.path !== "";
-          const newer = p.github && installed && p.latest !== "" && p.latest !== p.version;
-          return <div key={p.id} className="plugin">
-            <span className="plugin-mark" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
-            <span className="plugin-text">
-              <strong>{p.name}{p.version ? <em>{p.version}</em> : null}</strong>
-              <small>{p.description}</small>
-            </span>
-            <span className="plugin-actions">
-              {asking === p.id ? <>
-                <button type="button" className="text-button" disabled={busy !== null}
-                  onClick={() => { setAsking(null); void run(p.id, () => invoke("remove_plugin", { id: p.id })); }}>
-                  {t.pluginsRemoveSure}
-                </button>
-                <button type="button" className="tonal-button" onClick={() => setAsking(null)}>{t.pluginsKeep}</button>
-              </> : <>
-                {installed && !newer ? <button type="button" className="tonal-button" disabled={busy !== null}
-                  onClick={() => { void run(p.id, () => invoke("open_plugin", { id: p.id })); }}>{t.pluginsOpen}</button> : null}
-                {!installed || newer ? <button type="button" className="tonal-button" disabled={busy !== null}
-                  onClick={() => { void run(p.id, () => invoke("install_plugin", { id: p.id })); }}>
-                  {busy === p.id ? t.pluginsWorking : newer ? `${t.pluginsUpdate} ${p.latest}` : t.pluginsInstall}
-                </button> : null}
-                <button type="button" className="text-button" disabled={busy !== null}
-                  onClick={() => setAsking(p.id)}>{t.pluginsRemove}</button>
-              </>}
-            </span>
-          </div>;
-        })}
-      </div>
-    </Card>
-    <p className="card-note">{t.pluginsSafety}</p>
   </>;
 }
