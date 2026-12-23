@@ -1,6 +1,8 @@
 //! Plugins: ArgentWin's companion programs, only the ones listed in [`OURS`].
 //! Each one's latest release is downloaded, checked against the digest
-//! published with it and kept in ArgentWin's folder. The launcher lists them
+//! published with it and kept in ArgentWin's folder. Only a file that matches
+//! is kept, so it is not marked as coming from the internet: Windows would
+//! warn on every start of these unsigned programs. The launcher lists them
 //! as apps.
 //!
 //! A plugin is a program of its own: it runs in its own process, never
@@ -294,7 +296,7 @@ pub fn install(id: &str) -> Result<Plugin, String> {
         && asset
             .sha256
             .as_ref()
-            .is_none_or(|expected| sha256(&body).as_ref() == Some(expected));
+            .is_some_and(|expected| sha256(&body).as_ref() == Some(expected));
     if !matches {
         return Err("bad_download".into());
     }
@@ -307,7 +309,6 @@ pub fn install(id: &str) -> Result<Plugin, String> {
         let _ = fs::remove_file(&temporary);
         return Err("in_use".into());
     }
-    mark_downloaded(&target, &asset.url);
     let new = target.display().to_string();
     edit(|plugins| {
         let Some(plugin) = plugins.iter_mut().find(|p| p.id == id) else {
@@ -343,17 +344,7 @@ pub fn install_optimizer() -> Result<(), String> {
     fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let target = home.join("ArgentOptimizer-Setup.exe");
     fs::write(&target, &body).map_err(|_| "in_use".to_string())?;
-    mark_downloaded(&target, &format!("https://github.com{OPTIMIZER}"));
     crate::launcher::open(&target.display().to_string()).map_err(|e| e.to_string())
-}
-
-/// Marked as downloaded, as a browser does, so Windows checks it
-/// (SmartScreen) the first time it opens.
-fn mark_downloaded(file: &Path, url: &str) {
-    let _ = fs::write(
-        format!("{}:Zone.Identifier", file.display()),
-        format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n"),
-    );
 }
 
 /// Looks for newer releases of every repository and returns the list.
