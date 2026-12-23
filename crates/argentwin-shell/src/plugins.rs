@@ -343,13 +343,14 @@ pub fn install(id: &str) -> Result<Plugin, String> {
     })?
 }
 
-/// The installer of ArgentOptimizer, one build of the web's exe creator. It is
+/// The installer of ArgentBoost, one build of the web's exe creator. It is
 /// pinned by address and digest: anyone who builds there can publish a file
 /// with the same name, so "the newest one" cannot be trusted.
-const OPTIMIZER: &str = "/AgusOwner/OptimizerBuilder/releases/download/build-MuzZz9eG7EUi7JUp/argentoptimizer-Setup.exe";
-const OPTIMIZER_SHA256: &str = "63977014277ac9bc0142feb8bf38cbd95c1297399ae69ed0388945cf40457c0b";
+const OPTIMIZER: &str =
+    "/AgusOwner/OptimizerBuilder/releases/download/build-AwOvWIpz1asDoZNT/argentbosst-Setup.exe";
+const OPTIMIZER_SHA256: &str = "f459baa16c310da072576635f86ed63c480e52252d1422deea9d8fbf58e33f2f";
 
-/// Downloads ArgentOptimizer's installer, checks it and opens it.
+/// Downloads ArgentBoost's installer, checks it and opens it.
 ///
 /// # Errors
 /// `bad_download`, `in_use`, or what went wrong.
@@ -358,9 +359,9 @@ pub fn install_optimizer() -> Result<(), String> {
     if sha256(&body).as_deref() != Some(OPTIMIZER_SHA256) {
         return Err("bad_download".into());
     }
-    let home = folder().join("argentoptimizer");
+    let home = folder().join("ArgentBoost");
     fs::create_dir_all(&home).map_err(|e| e.to_string())?;
-    let target = home.join("ArgentOptimizer-Setup.exe");
+    let target = home.join("ArgentBoost-Setup.exe");
     fs::write(&target, &body).map_err(|_| "in_use".to_string())?;
     crate::launcher::open(&target.display().to_string()).map_err(|e| e.to_string())
 }
