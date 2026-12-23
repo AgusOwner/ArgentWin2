@@ -259,6 +259,32 @@ async fn open_discord() -> Result<(), String> {
     .map_err(|error| error.to_string())?
 }
 
+/// Forgets the license, restarts the shell so it asks for one and closes
+/// Settings.
+#[tauri::command]
+async fn logout(app: AppHandle) -> Result<(), String> {
+    let shell = shell_exe().map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        argentwin_shell::plan::forget_license().map_err(|error| error.to_string())?;
+        shell_link::send("quit");
+        // A second shell started too soon would only hand over to the first.
+        for _ in 0..100 {
+            if !shell_link::is_starting() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Command::new(shell)
+            .spawn()
+            .map(drop)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    app.exit(0);
+    Ok(())
+}
+
 /// A small data URI, never a path or screenshot of the user's desktop.
 #[tauri::command]
 async fn wallpaper_preview() -> Option<String> {
@@ -729,6 +755,7 @@ fn main() {
             check_update,
             install_update,
             open_discord,
+            logout,
             edit_desktop,
             claude_status_command,
             wallpaper_preview,

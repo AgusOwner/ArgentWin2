@@ -4,8 +4,10 @@
 //! still checks the license itself.
 
 use windows::{
+    Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS},
     Win32::System::Registry::{
-        HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD, RegGetValueW, RegSetKeyValueW,
+        HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD, RegDeleteKeyValueW, RegGetValueW,
+        RegSetKeyValueW,
     },
     core::{PCWSTR, w},
 };
@@ -59,6 +61,29 @@ pub fn set(plan: u32) {
     if status.is_err() {
         crate::log::line("plan not saved: registry");
     }
+}
+
+/// Signs out: forgets the saved license and its plan, so the shell asks again.
+///
+/// # Errors
+/// When the license could not be removed and would be used again.
+pub fn forget_license() -> std::io::Result<()> {
+    // The plain file of early versions, which the shell would read back.
+    if let Some(folder) = std::env::var_os("LOCALAPPDATA") {
+        let old = std::path::Path::new(&folder).join(r"ArgentWin\license.key");
+        match std::fs::remove_file(old) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    for value in [w!("Activation"), VALUE] {
+        // SAFETY: Constant, terminated strings.
+        let status = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, KEY, value) };
+        if status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND {
+            return Err(std::io::Error::from_raw_os_error(status.0 as i32));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
