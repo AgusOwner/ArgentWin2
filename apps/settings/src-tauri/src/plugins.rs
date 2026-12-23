@@ -55,6 +55,17 @@ pub async fn install_plugin(id: String) -> Result<Plugin, String> {
 }
 
 #[tauri::command]
+pub async fn install_optimizer() -> Result<(), String> {
+    work(|| {
+        if argentwin_shell::plan::get() < 3 {
+            return Err("locked".into());
+        }
+        plugins::install_optimizer()
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn open_plugin(id: String) -> Result<(), String> {
     work(move || plugins::open(&id)).await
 }

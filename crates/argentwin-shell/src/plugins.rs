@@ -307,12 +307,7 @@ pub fn install(id: &str) -> Result<Plugin, String> {
         let _ = fs::remove_file(&temporary);
         return Err("in_use".into());
     }
-    // Marked as downloaded, as a browser does, so Windows checks it
-    // (SmartScreen) the first time it opens.
-    let _ = fs::write(
-        format!("{}:Zone.Identifier", target.display()),
-        format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={}\r\n", asset.url),
-    );
+    mark_downloaded(&target, &asset.url);
     let new = target.display().to_string();
     edit(|plugins| {
         let Some(plugin) = plugins.iter_mut().find(|p| p.id == id) else {
@@ -327,6 +322,38 @@ pub fn install(id: &str) -> Result<Plugin, String> {
         plugin.latest = tag;
         Ok(plugin.clone())
     })?
+}
+
+/// The installer of ArgentOptimizer, one build of the web's exe creator. It is
+/// pinned by address and digest: anyone who builds there can publish a file
+/// with the same name, so "the newest one" cannot be trusted.
+const OPTIMIZER: &str = "/AgusOwner/OptimizerBuilder/releases/download/build-MuzZz9eG7EUi7JUp/argentoptimizer-Setup.exe";
+const OPTIMIZER_SHA256: &str = "63977014277ac9bc0142feb8bf38cbd95c1297399ae69ed0388945cf40457c0b";
+
+/// Downloads ArgentOptimizer's installer, checks it and opens it.
+///
+/// # Errors
+/// `bad_download`, `in_use`, or what went wrong.
+pub fn install_optimizer() -> Result<(), String> {
+    let body = get("github.com", OPTIMIZER, MAX_PROGRAM)?;
+    if sha256(&body).as_deref() != Some(OPTIMIZER_SHA256) {
+        return Err("bad_download".into());
+    }
+    let home = folder().join("argentoptimizer");
+    fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let target = home.join("ArgentOptimizer-Setup.exe");
+    fs::write(&target, &body).map_err(|_| "in_use".to_string())?;
+    mark_downloaded(&target, &format!("https://github.com{OPTIMIZER}"));
+    crate::launcher::open(&target.display().to_string()).map_err(|e| e.to_string())
+}
+
+/// Marked as downloaded, as a browser does, so Windows checks it
+/// (SmartScreen) the first time it opens.
+fn mark_downloaded(file: &Path, url: &str) {
+    let _ = fs::write(
+        format!("{}:Zone.Identifier", file.display()),
+        format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n"),
+    );
 }
 
 /// Looks for newer releases of every repository and returns the list.
