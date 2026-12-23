@@ -4,7 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   checkUpdate, claudeStatusCommand, defaultConfig, forgetWallpaperPreview, getAutostart, installUpdate, loadConfig, loadWallpaperPreview, listFonts, merge,
-  editDesktop, openDiscord, saveConfig, schemePreview, setAutostart,
+  editDesktop, logout, openDiscord, saveConfig, schemePreview, setAutostart,
   BAR_ICON_STEPS, DESKTOP_ICON_SIZES, HOVER_EFFECTS, LYRICS_ANIMATIONS, VARIANTS, type Config, type DesktopIconSize, type HoverEffect, type LyricsAnimation, type Palette, type Patch, type UpdateInfo,
 } from "./config";
 import { Card, ListEditor, Row, Segmented, Select, Slider, Stepper, SubRow, Toggle, VisualChoices } from "./controls";
@@ -177,6 +177,20 @@ const withCurrent = (options: readonly string[], current: string) =>
   options.includes(current) ? options : [current, ...options];
 
 const HOTKEYS = ["super", "alt+space", "ctrl+space", "none"] as const;
+
+/** A second press confirms: signing out closes ArgentWin until a license is typed. */
+function LogoutButton({ t }: { t: Texts }) {
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return <>
+    <button type="button" className="tonal-button" onClick={() => {
+      if (!sure) return setSure(true);
+      setError(null);
+      logout().catch((reason) => setError(String(reason)));
+    }} onBlur={() => setSure(false)}>{sure ? t.logoutConfirm : t.logout}</button>
+    {error ? <p className="google-fonts-hint" role="alert">{error}</p> : null}
+  </>;
+}
 
 export function App() {
   const [config, setConfigState] = useState<Config | null>(null);
@@ -1128,6 +1142,9 @@ export function App() {
         </div>
         <Row label="Discord">
           <button type="button" className="tonal-button" onClick={() => void openDiscord()}>Discord</button>
+        </Row>
+        <Row label={t.license}>
+          <LogoutButton t={t} />
         </Row>
       </Card>
     </>,

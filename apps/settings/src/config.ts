@@ -216,6 +216,8 @@ export const checkUpdate = () => invoke<UpdateInfo | null>("check_update");
 export const installUpdate = () => invoke<void>("install_update");
 /** Fixed project URL, opened only when the user asks. */
 export const openDiscord = () => invoke<void>("open_discord");
+/** Forgets the license; the shell restarts and asks for one. */
+export const logout = () => invoke<void>("logout");
 /** Puts the desktop in edit mode (the shell must be running). */
 export const editDesktop = () => invoke<void>("edit_desktop");
 export const claudeStatusCommand = () => invoke<string>("claude_status_command");
