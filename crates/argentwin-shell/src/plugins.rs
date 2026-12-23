@@ -389,8 +389,8 @@ pub fn wallpaper() -> Result<(), String> {
 /// pinned by address and digest: anyone who builds there can publish a file
 /// with the same name, so "the newest one" cannot be trusted.
 const OPTIMIZER: &str =
-    "/AgusOwner/OptimizerBuilder/releases/download/build-AwOvWIpz1asDoZNT/argentbosst-Setup.exe";
-const OPTIMIZER_SHA256: &str = "f459baa16c310da072576635f86ed63c480e52252d1422deea9d8fbf58e33f2f";
+    "/AgusOwner/OptimizerBuilder/releases/download/build-GIJJI_ADzpQW0mvV/argentbosst-Setup.exe";
+const OPTIMIZER_SHA256: &str = "5c8839ec203a600c54f0caa315248a94bd790b719bd6a6e8ac6e44615c95f4cf";
 
 /// Downloads ArgentBoost's installer, checks it and opens it.
 ///
