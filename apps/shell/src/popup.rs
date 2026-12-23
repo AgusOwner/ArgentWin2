@@ -108,6 +108,8 @@ struct Level {
     card: RECT,
     scale: f32,
     hover: Option<usize>,
+    /// The row whose submenu is showing.
+    sub: Option<usize>,
     opened: Instant,
     dirty: bool,
 }
@@ -204,6 +206,27 @@ struct Menu<'a> {
     levels: Vec<Level>,
     /// A submenu to open once the pointer has rested on its item.
     pending: Option<(usize, usize, Instant)>,
+}
+
+/// What resting the pointer on a row asks of the submenus below its level.
+#[derive(Debug, PartialEq, Eq)]
+enum Rest {
+    /// What is showing is already right.
+    Keep,
+    /// This row's submenu, in place of any other.
+    Open(usize),
+    Close,
+}
+
+/// `row` is the one under the pointer and whether it has a submenu; `shown`
+/// is the row whose submenu is open.
+fn rest(row: Option<(usize, bool)>, shown: Option<usize>) -> Rest {
+    match row {
+        Some((row, true)) if shown != Some(row) => Rest::Open(row),
+        Some((_, true)) => Rest::Keep,
+        _ if shown.is_some() => Rest::Close,
+        _ => Rest::Keep,
+    }
 }
 
 /// How the pointer or a key changed the menu.
@@ -313,6 +336,7 @@ impl Menu<'_> {
             card,
             scale,
             hover: None,
+            sub: None,
             opened: Instant::now(),
             dirty: true,
         };
@@ -511,7 +535,7 @@ impl Menu<'_> {
 
     /// Opens the submenu of a row, closing deeper ones.
     fn open_sub(&mut self, level: usize, row: usize, fill: &mut dyn FnMut(isize) -> Vec<Node>) {
-        self.levels.truncate(level + 1);
+        self.close_below(level);
         let item = &mut self.levels[level].items[row];
         if let Some(handle) = item.lazy.take() {
             item.children = fill(handle);
@@ -521,7 +545,7 @@ impl Menu<'_> {
             return;
         }
         let rect = Self::rows(&self.levels[level])[row];
-        let _ = self.open(
+        let opened = self.open(
             children,
             POINT {
                 x: rect.right,
@@ -529,6 +553,15 @@ impl Menu<'_> {
             },
             Some(rect),
         );
+        if opened.is_some() {
+            self.levels[level].sub = Some(row);
+        }
+    }
+
+    /// Closes every menu deeper than `level`.
+    fn close_below(&mut self, level: usize) {
+        self.levels.truncate(level + 1);
+        self.levels[level].sub = None;
     }
 
     fn pointer(&mut self, msg: u32, fill: &mut dyn FnMut(isize) -> Vec<Node>) -> Step {
@@ -542,22 +575,26 @@ impl Menu<'_> {
             WM_MOUSEMOVE => {
                 if let Some((level, row)) = hit {
                     self.set_hover(level, row);
-                    // Resting on an item with a submenu opens it; on
-                    // another item, deeper menus close after a moment.
-                    match row {
-                        Some(r) if self.levels[level].items[r].opens() => {
-                            let already = self.levels.len() > level + 1
-                                && self.pending.is_none()
-                                && self.levels[level].hover == Some(r);
-                            if !already || self.levels.len() == level + 1 {
-                                self.pending = Some((level, r, Instant::now()));
-                            }
-                        }
-                        _ => {
-                            if self.levels.len() > level + 1 {
-                                self.pending = Some((level, usize::MAX, Instant::now()));
-                            }
-                        }
+                    // Inside a submenu: its parents keep showing it, even
+                    // if the pointer crossed other rows on the way.
+                    for parent in 0..level {
+                        let shown = self.levels[parent].sub;
+                        self.set_hover(parent, shown);
+                    }
+                    if self.pending.is_some_and(|(at, ..)| at < level) {
+                        self.pending = None;
+                    }
+                    // Resting on an item with a submenu opens it, in place
+                    // of the one showing; on another item, it closes.
+                    let under = row.map(|r| (r, self.levels[level].items[r].opens()));
+                    let wanted = match rest(under, self.levels[level].sub) {
+                        Rest::Keep => None,
+                        Rest::Open(r) => Some((level, r)),
+                        Rest::Close => Some((level, usize::MAX)),
+                    };
+                    // Moving within the same row does not restart the wait.
+                    if self.pending.map(|(at, r, _)| (at, r)) != wanted {
+                        self.pending = wanted.map(|(at, r)| (at, r, Instant::now()));
                     }
                 }
                 Step::Stay
@@ -574,7 +611,9 @@ impl Menu<'_> {
                     let item = &self.levels[level].items[row];
                     if item.opens() {
                         self.pending = None;
-                        self.open_sub(level, row, fill);
+                        if self.levels[level].sub != Some(row) {
+                            self.open_sub(level, row, fill);
+                        }
                         Step::Stay
                     } else {
                         Step::Choose(item.id)
@@ -606,7 +645,7 @@ impl Menu<'_> {
         };
         match vk {
             VK_ESCAPE | VK_LEFT if level > 0 => {
-                self.levels.truncate(level);
+                self.close_below(level - 1);
                 Step::Stay
             }
             VK_ESCAPE => Step::Close,
@@ -698,7 +737,7 @@ impl Menu<'_> {
                 self.pending = None;
                 if level < self.levels.len() {
                     if row == usize::MAX {
-                        self.levels.truncate(level + 1);
+                        self.close_below(level);
                     } else {
                         self.open_sub(level, row, fill);
                     }
@@ -719,5 +758,20 @@ impl Menu<'_> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resting_on_another_row_changes_the_submenu() {
+        assert_eq!(rest(Some((1, true)), None), Rest::Open(1));
+        assert_eq!(rest(Some((2, true)), Some(1)), Rest::Open(2));
+        assert_eq!(rest(Some((1, true)), Some(1)), Rest::Keep);
+        assert_eq!(rest(Some((3, false)), Some(1)), Rest::Close);
+        assert_eq!(rest(None, Some(1)), Rest::Close);
+        assert_eq!(rest(Some((3, false)), None), Rest::Keep);
     }
 }
