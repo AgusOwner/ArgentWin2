@@ -266,9 +266,27 @@ pub fn add_repository(typed: &str) -> Result<Plugin, String> {
     })
 }
 
-/// Where a repository's program is kept.
+/// Where a repository's program is kept. The path shows in Windows' dialogs,
+/// so it names the program only, never its owner.
 fn home(repository: &str) -> PathBuf {
-    folder().join(repository.replace('/', "~"))
+    let name = repository.rsplit('/').next().unwrap_or(repository);
+    folder().join(name)
+}
+
+/// Moves a program installed by an earlier version, whose folder carried the
+/// owner's name, and drops its mark, which held the download address. Left
+/// as it is while the program is running.
+fn move_from_old_home(plugin: &mut Plugin) {
+    let old = folder().join(plugin.id.replace('/', "~"));
+    let new = home(&plugin.id);
+    let Ok(file) = Path::new(&plugin.path).strip_prefix(&old) else {
+        return;
+    };
+    let moved = new.join(file);
+    if fs::rename(&old, &new).is_ok() {
+        let _ = fs::remove_file(format!("{}:Zone.Identifier", moved.display()));
+        plugin.path = moved.display().to_string();
+    }
 }
 
 /// Downloads the newest release of a plugin and keeps it, over the one
@@ -359,6 +377,7 @@ pub fn refresh() -> Result<Vec<Plugin>, String> {
         .filter_map(|p| latest(&p.id).ok().map(|(tag, _)| (p.id, tag)))
         .collect();
     edit(|plugins| {
+        plugins.iter_mut().for_each(move_from_old_home);
         for (id, tag) in seen {
             if let Some(plugin) = plugins.iter_mut().find(|p| p.id == id) {
                 plugin.latest = tag;
