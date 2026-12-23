@@ -23,6 +23,11 @@ export function Plugins({ t }: { t: Texts }) {
     invoke<number | null>("license_plan").then((value) => setPlan(value ?? 1)).catch(() => {});
   }, []);
 
+  const [wallpaper, setWallpaper] = useState(false);
+  const checkWallpaper = () => invoke<boolean | null>("wallpaper_installed")
+    .then((value) => setWallpaper(value === true)).catch(() => {});
+  useEffect(() => { void checkWallpaper(); }, []);
+
   const reload = () => invoke<Plugin[] | null>("list_plugins").then((list) => setPlugins(list ?? []));
   useEffect(() => {
     reload()
@@ -88,6 +93,18 @@ export function Plugins({ t }: { t: Texts }) {
             </button>}
         </div>
         {errorOf("exe")}
+      </div>
+    </Card>
+    <Card id="plugins-wallpaper" title="ARGNT Wallpaper">
+      <div className="plugins-add">
+        <p className="google-fonts-hint">{t.pluginsWallpaper}</p>
+        <div className="plugin-actions">
+          <button type="button" className="tonal-button" disabled={busy !== null}
+            onClick={() => { void run("wallpaper", () => invoke("wallpaper_app")).then(checkWallpaper); }}>
+            {busy === "wallpaper" ? t.pluginsWorking : wallpaper ? t.pluginsOpen : t.pluginsInstall}
+          </button>
+        </div>
+        {errorOf("wallpaper")}
       </div>
     </Card>
   </>;

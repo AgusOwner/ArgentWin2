@@ -343,6 +343,48 @@ pub fn install(id: &str) -> Result<Plugin, String> {
     })?
 }
 
+/// ARGNT Wallpaper, free with every plan. Only its owner publishes releases
+/// there, so the newest one is trusted; it updates itself once installed.
+const WALLPAPER: &str = "AgusOwner/Wallpaper";
+
+/// Where its installer puts the program.
+fn wallpaper_exe() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+        .join(r"Programs\ARGNT Wallpaper\ARGNT Wallpaper.exe")
+}
+
+#[must_use]
+pub fn wallpaper_installed() -> bool {
+    wallpaper_exe().is_file()
+}
+
+/// Opens ARGNT Wallpaper; if it is not installed, downloads its installer,
+/// checks it and opens that.
+///
+/// # Errors
+/// As [`install`].
+pub fn wallpaper() -> Result<(), String> {
+    let open =
+        |file: &Path| crate::launcher::open(&file.display().to_string()).map_err(|e| e.to_string());
+    if wallpaper_installed() {
+        return open(&wallpaper_exe());
+    }
+    let (_, asset) = latest(WALLPAPER)?;
+    let path = asset
+        .url
+        .strip_prefix("https://github.com")
+        .ok_or("bad_download")?;
+    let body = get("github.com", path, MAX_PROGRAM)?;
+    if asset.sha256.is_none() || sha256(&body) != asset.sha256 {
+        return Err("bad_download".into());
+    }
+    let home = folder().join("ARGNT Wallpaper");
+    fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let target = home.join(&asset.name);
+    fs::write(&target, &body).map_err(|_| "in_use".to_string())?;
+    open(&target)
+}
+
 /// The installer of ArgentBoost, one build of the web's exe creator. It is
 /// pinned by address and digest: anyone who builds there can publish a file
 /// with the same name, so "the newest one" cannot be trusted.

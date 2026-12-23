@@ -66,6 +66,17 @@ pub async fn install_optimizer() -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn wallpaper_installed() -> bool {
+    plugins::wallpaper_installed()
+}
+
+/// Every plan includes it.
+#[tauri::command]
+pub async fn wallpaper_app() -> Result<(), String> {
+    work(plugins::wallpaper).await
+}
+
+#[tauri::command]
 pub async fn open_plugin(id: String) -> Result<(), String> {
     work(move || plugins::open(&id)).await
 }
