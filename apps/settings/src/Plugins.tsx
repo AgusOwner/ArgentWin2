@@ -16,8 +16,8 @@ const ARGENTFAST = "AgusOwner/ArgentFast";
 export function Plugins({ t }: { t: Texts }) {
   const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // What the license includes: 2 unlocks ArgentFast, 3 ExeOptimizer.
+  const [error, setError] = useState<{ key: string; text: string } | null>(null);
+  // What the license includes: 2 unlocks ArgentFast, 3 ArgentOptimizer.
   const [plan, setPlan] = useState(1);
   useEffect(() => {
     invoke<number | null>("license_plan").then((value) => setPlan(value ?? 1)).catch(() => {});
@@ -43,12 +43,14 @@ export function Plugins({ t }: { t: Texts }) {
       await action();
     } catch (reason) {
       // Never the raw message: it can carry the download address.
-      setError(words[String(reason)] ?? t.pluginErrorGeneric);
+      setError({ key, text: words[String(reason)] ?? t.pluginErrorGeneric });
     } finally {
       await reload().catch(() => {});
       setBusy(null);
     }
   };
+  const errorOf = (key: string) => error?.key === key
+    ? <p className="google-fonts-error" role="alert">{error.text}</p> : null;
   const isFast = (p: Plugin) => p.id.toLowerCase() === ARGENTFAST.toLowerCase();
   const fast = plugins.find(isFast);
   const fastReady = !!fast && fast.path !== "";
@@ -72,15 +74,20 @@ export function Plugins({ t }: { t: Texts }) {
             {busy === "fast" ? t.pluginsWorking : fastNewer ? `${t.pluginsUpdate} ${fast?.latest}` : t.pluginsInstall}
           </button> : null}
         </div>}
-        {error ? <p className="google-fonts-error" role="alert">{error}</p> : null}
+        {errorOf("fast")}
       </div>
     </Card>
-    <Card id="plugins-exe" title="ExeOptimizer">
+    <Card id="plugins-exe" title="ArgentOptimizer">
       <div className="plugins-add">
         <p className="google-fonts-hint">{t.pluginsExe}</p>
         <div className="plugin-actions">
-          <button type="button" className="tonal-button" disabled>{plan < 3 ? t.pluginsLocked : t.pluginsSoon}</button>
+          {plan < 3 ? <button type="button" className="tonal-button" disabled>{t.pluginsLocked}</button>
+            : <button type="button" className="tonal-button" disabled={busy !== null}
+              onClick={() => { void run("exe", () => invoke("install_optimizer")); }}>
+              {busy === "exe" ? t.pluginsWorking : t.pluginsInstall}
+            </button>}
         </div>
+        {errorOf("exe")}
       </div>
     </Card>
   </>;
