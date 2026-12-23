@@ -748,6 +748,7 @@ fn main() {
             plugins::refresh_plugins,
             plugins::add_plugin_repository,
             plugins::install_plugin,
+            plugins::license_plan,
             plugins::open_plugin,
         ])
         .run(tauri::generate_context!());

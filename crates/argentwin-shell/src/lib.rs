@@ -20,6 +20,7 @@ pub mod log;
 pub mod mixer;
 pub mod names;
 pub mod pins;
+pub mod plan;
 pub mod plugins;
 pub mod power;
 pub mod session;
