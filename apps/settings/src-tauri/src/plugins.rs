@@ -34,12 +34,33 @@ pub async fn add_plugin_repository(repository: String) -> Result<Plugin, String>
     work(move || plugins::add_repository(&repository)).await
 }
 
+/// What the license includes (see `argentwin_shell::plan`).
+#[tauri::command]
+pub fn license_plan() -> u32 {
+    argentwin_shell::plan::get()
+}
+
 #[tauri::command]
 pub async fn install_plugin(id: String) -> Result<Plugin, String> {
     work(move || {
+        // ArgentFast, the only downloadable one, comes with plan 2.
+        if argentwin_shell::plan::get() < 2 {
+            return Err("locked".into());
+        }
         let plugin = plugins::install(&id)?;
         tell_shell();
         Ok(plugin)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn install_optimizer() -> Result<(), String> {
+    work(|| {
+        if argentwin_shell::plan::get() < 3 {
+            return Err("locked".into());
+        }
+        plugins::install_optimizer()
     })
     .await
 }

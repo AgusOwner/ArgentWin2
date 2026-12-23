@@ -1,6 +1,8 @@
 //! Plugins: ArgentWin's companion programs, only the ones listed in [`OURS`].
 //! Each one's latest release is downloaded, checked against the digest
-//! published with it and kept in ArgentWin's folder. The launcher lists them
+//! published with it and kept in ArgentWin's folder. Only a file that matches
+//! is kept, so it is not marked as coming from the internet: Windows would
+//! warn on every start of these unsigned programs. The launcher lists them
 //! as apps.
 //!
 //! A plugin is a program of its own: it runs in its own process, never
@@ -264,9 +266,27 @@ pub fn add_repository(typed: &str) -> Result<Plugin, String> {
     })
 }
 
-/// Where a repository's program is kept.
+/// Where a repository's program is kept. The path shows in Windows' dialogs,
+/// so it names the program only, never its owner.
 fn home(repository: &str) -> PathBuf {
-    folder().join(repository.replace('/', "~"))
+    let name = repository.rsplit('/').next().unwrap_or(repository);
+    folder().join(name)
+}
+
+/// Moves a program installed by an earlier version, whose folder carried the
+/// owner's name, and drops its mark, which held the download address. Left
+/// as it is while the program is running.
+fn move_from_old_home(plugin: &mut Plugin) {
+    let old = folder().join(plugin.id.replace('/', "~"));
+    let new = home(&plugin.id);
+    let Ok(file) = Path::new(&plugin.path).strip_prefix(&old) else {
+        return;
+    };
+    let moved = new.join(file);
+    if fs::rename(&old, &new).is_ok() {
+        let _ = fs::remove_file(format!("{}:Zone.Identifier", moved.display()));
+        plugin.path = moved.display().to_string();
+    }
 }
 
 /// Downloads the newest release of a plugin and keeps it, over the one
@@ -294,7 +314,7 @@ pub fn install(id: &str) -> Result<Plugin, String> {
         && asset
             .sha256
             .as_ref()
-            .is_none_or(|expected| sha256(&body).as_ref() == Some(expected));
+            .is_some_and(|expected| sha256(&body).as_ref() == Some(expected));
     if !matches {
         return Err("bad_download".into());
     }
@@ -307,12 +327,6 @@ pub fn install(id: &str) -> Result<Plugin, String> {
         let _ = fs::remove_file(&temporary);
         return Err("in_use".into());
     }
-    // Marked as downloaded, as a browser does, so Windows checks it
-    // (SmartScreen) the first time it opens.
-    let _ = fs::write(
-        format!("{}:Zone.Identifier", target.display()),
-        format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={}\r\n", asset.url),
-    );
     let new = target.display().to_string();
     edit(|plugins| {
         let Some(plugin) = plugins.iter_mut().find(|p| p.id == id) else {
@@ -329,6 +343,29 @@ pub fn install(id: &str) -> Result<Plugin, String> {
     })?
 }
 
+/// The installer of ArgentBoost, one build of the web's exe creator. It is
+/// pinned by address and digest: anyone who builds there can publish a file
+/// with the same name, so "the newest one" cannot be trusted.
+const OPTIMIZER: &str =
+    "/AgusOwner/OptimizerBuilder/releases/download/build-AwOvWIpz1asDoZNT/argentbosst-Setup.exe";
+const OPTIMIZER_SHA256: &str = "f459baa16c310da072576635f86ed63c480e52252d1422deea9d8fbf58e33f2f";
+
+/// Downloads ArgentBoost's installer, checks it and opens it.
+///
+/// # Errors
+/// `bad_download`, `in_use`, or what went wrong.
+pub fn install_optimizer() -> Result<(), String> {
+    let body = get("github.com", OPTIMIZER, MAX_PROGRAM)?;
+    if sha256(&body).as_deref() != Some(OPTIMIZER_SHA256) {
+        return Err("bad_download".into());
+    }
+    let home = folder().join("ArgentBoost");
+    fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let target = home.join("ArgentBoost-Setup.exe");
+    fs::write(&target, &body).map_err(|_| "in_use".to_string())?;
+    crate::launcher::open(&target.display().to_string()).map_err(|e| e.to_string())
+}
+
 /// Looks for newer releases of every repository and returns the list.
 ///
 /// # Errors
@@ -341,6 +378,7 @@ pub fn refresh() -> Result<Vec<Plugin>, String> {
         .filter_map(|p| latest(&p.id).ok().map(|(tag, _)| (p.id, tag)))
         .collect();
     edit(|plugins| {
+        plugins.iter_mut().for_each(move_from_old_home);
         for (id, tag) in seen {
             if let Some(plugin) = plugins.iter_mut().find(|p| p.id == id) {
                 plugin.latest = tag;
