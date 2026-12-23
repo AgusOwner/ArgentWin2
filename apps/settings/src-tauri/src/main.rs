@@ -776,6 +776,8 @@ fn main() {
             plugins::add_plugin_repository,
             plugins::install_plugin,
             plugins::install_optimizer,
+            plugins::wallpaper_app,
+            plugins::wallpaper_installed,
             plugins::license_plan,
             plugins::open_plugin,
         ])
