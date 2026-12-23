@@ -191,7 +191,9 @@ fn check(key: &str) -> Result<(), Failure> {
         }),
     )?;
     let session = started["session"].as_str().unwrap_or_default().to_string();
-    call("license", json!({ "session": session, "license": key }))?;
+    let answer = call("license", json!({ "session": session, "license": key }))?;
+    let subscription = answer["user"]["subscription"].as_str().unwrap_or_default();
+    argentwin_shell::plan::set(argentwin_shell::plan::from_subscription(subscription));
     // So the application's limit of simultaneous sessions is not used up.
     let _ = call("logout", json!({ "session": session }));
     Ok(())
